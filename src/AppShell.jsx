@@ -5,6 +5,7 @@ import LeadershipDashboard from './LeadershipDashboard';
 import ReportTransformer from './ReportTransformer';
 import TheBeacon from './TheBeacon';
 import RfpPipeline from './RfpPipeline.jsx';
+import ContactSync from './ContactSync.jsx';
 
 // ---------------------------------------------------------------------------
 // Tool registry
@@ -56,6 +57,14 @@ const TOOLS = [
   docsUrl: null,
   component: RfpPipeline,
 },
+  {
+    id: 'contact-sync',
+    name: 'Contact Sync',
+    description: 'Approve contact changes from the Contact Vault to Mailchimp.',
+    docsUrl: null,
+    component: ContactSync,
+    logo: false, // no animated logo yet: shows the name instead
+  },
 ];
 
 const COLOR = {
@@ -277,6 +286,14 @@ function ActiveToolLogo({ tool, isHovered }) {
       return () => clearTimeout(t);
     }
   }, [isHovered]);
+
+  if (tool.logo === false) {
+    return (
+      <div style={{ color: COLOR.white, fontSize: '18px', fontWeight: '800', letterSpacing: '2px', textTransform: 'uppercase', textAlign: 'center', padding: '0 16px' }}>
+        {tool.name}
+      </div>
+    );
+  }
 
   return (
     <div
