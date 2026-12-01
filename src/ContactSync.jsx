@@ -220,11 +220,33 @@ function UploadPanel({ call, programs, onDone }) {
   const [files, setFiles] = useState([]);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
+  const running = job?.status === 'running';
+
+  // The sync runs on the server after the file is saved and takes a few minutes: check on it every 5 seconds.
+  // Also picks up a sync that is still running when the page is opened or reloaded.
+  useEffect(() => {
+    let stop = false;
+    let timer;
+    const check = async () => {
+      try {
+        const { job: j } = await call('/upload/status');
+        if (stop) return;
+        setJob((prev) => {
+          if (prev?.status === 'running' && j?.status !== 'running') onDone();
+          return j;
+        });
+        if (j?.status === 'running') timer = setTimeout(check, 5000);
+      } catch { if (!stop) timer = setTimeout(check, 10000); }
+    };
+    if (!job || running) check();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [call, running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addFiles = async (list) => {
-    setResult(null); setError(null);
+    setSaved(null); setError(null);
     const csvs = [...list].filter((f) => /\.csv$/i.test(f.name));
     if (!csvs.length) { setError({ error: 'Drop the .csv file from the vault\'s Export CSV button.' }); return; }
     const read = await Promise.all(csvs.map(async (f) => ({ name: f.name, text: await f.text(), scope: guessScope(f.name, programs) })));
@@ -234,20 +256,22 @@ function UploadPanel({ call, programs, onDone }) {
   const remove = (name) => setFiles((cur) => cur.filter((f) => f.name !== name));
 
   const submit = async () => {
-    setBusy(true); setError(null); setResult(null);
+    setBusy(true); setError(null); setSaved(null);
     try {
-      setResult(await call('/upload', { method: 'POST', body: { files: files.map(({ scope, text }) => ({ scope, text })) } }));
-      setFiles([]); onDone();
+      const out = await call('/upload', { method: 'POST', body: { files: files.map(({ scope, text }) => ({ scope, text })) } });
+      setSaved(out.saved); setJob(out.job); setFiles([]);
     } catch (e) { setError(e.data ?? { error: e.message }); }
     finally { setBusy(false); }
   };
 
-  const ready = files.length > 0 && files.every((f) => f.scope);
+  const ready = files.length > 0 && files.every((f) => f.scope) && !running;
+  const box = (bg) => ({ marginTop: 12, fontSize: 13, background: bg, borderRadius: 8, padding: 12 });
+  const time = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
   return (
     <section style={{ ...s.card, marginTop: 8 }} aria-labelledby="upload-title">
       <h2 id="upload-title" style={{ fontSize: 15, margin: '0 0 4px', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Weekly vault export</h2>
       <p style={{ fontSize: 13, color: '#555', margin: '0 0 12px' }}>
-        In the Contact Vault, choose All programs and click Export CSV, then drop the file here. It is checked, saved and synced right away; on Mondays the weekly report goes out when the sync finishes.
+        In the Contact Vault, choose All programs and click Export CSV, then drop the file here. It is checked and saved right away, then synced in the background (a few minutes); on Mondays the weekly report goes out when the sync finishes.
       </p>
       <label
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
@@ -276,8 +300,9 @@ function UploadPanel({ call, programs, onDone }) {
 
       {files.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <button type="button" style={s.btn(true)} disabled={!ready || busy} onClick={submit}>{busy ? 'Saving and syncing…' : 'Save & sync'}</button>
-          {!ready && <span style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Pick what each file covers.</span>}
+          <button type="button" style={s.btn(true)} disabled={!ready || busy} onClick={submit}>{busy ? 'Saving…' : 'Save & sync'}</button>
+          {running && <span style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Wait for the current sync to finish.</span>}
+          {!running && !files.every((f) => f.scope) && <span style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Pick what each file covers.</span>}
         </div>
       )}
 
@@ -287,13 +312,25 @@ function UploadPanel({ call, programs, onDone }) {
           {error.details && <ul style={{ margin: '4px 0 0 18px' }}>{error.details.map((d) => <li key={d}>{d}</li>)}</ul>}
         </div>
       )}
-      {result && (
-        <div role="status" style={{ marginTop: 12, fontSize: 13, background: '#e6f6ea', borderRadius: 8, padding: 12 }}>
-          <b>Saved {result.saved.contacts} contacts</b> ({result.saved.files}). Sync: {result.run.status}
-          {result.run.counts && <> · {result.run.counts.applied} applied · {result.run.counts.queued} waiting for approval · {result.run.counts.forCelia} for Celia</>}
-          {result.report && <div>{result.report.skipped ? `Weekly report: ${result.report.skipped}.` : 'Weekly report sent.'}</div>}
-          {result.saved.warnings?.length > 0 && <ul style={{ margin: '6px 0 0 18px' }}>{result.saved.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
-          {result.run.log?.length > 0 && <details style={{ marginTop: 6 }}><summary>Run log</summary><pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{result.run.log.join('\n')}</pre></details>}
+      {saved?.warnings?.length > 0 && (
+        <ul style={{ margin: '8px 0 0 18px', fontSize: 13 }}>{saved.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+      )}
+      {running && (
+        <div role="status" style={box('#fff4d6')}>
+          <b>Saved {job.contacts} contacts</b> ({job.files}). Syncing now, started {time(job.startedAt)} by {job.by}. This takes a few minutes; you can leave this page and come back.
+        </div>
+      )}
+      {job?.status === 'done' && (
+        <div role="status" style={box('#e6f6ea')}>
+          <b>Last upload synced</b> ({job.files}, {job.contacts} contacts, finished {time(job.finishedAt)}). Sync: {job.run?.status}
+          {job.run?.counts && <> · {job.run.counts.applied} applied · {job.run.counts.queued} waiting for approval · {job.run.counts.forCelia} for Celia</>}
+          {job.report && <div>{job.report.skipped ? `Weekly report: ${job.report.skipped}.` : 'Weekly report sent.'}</div>}
+          {job.run?.log?.length > 0 && <details style={{ marginTop: 6 }}><summary>Run log</summary><pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{job.run.log.join('\n')}</pre></details>}
+        </div>
+      )}
+      {job?.status === 'failed' && (
+        <div role="alert" style={box('#ffe3e3')}>
+          <b>The export was saved, but the sync failed</b> ({time(job.finishedAt)}): {job.error}. The next morning run will try again; Lloyd can check the Railway logs.
         </div>
       )}
     </section>
