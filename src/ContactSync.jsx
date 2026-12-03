@@ -166,7 +166,7 @@ function ChangeCard({ c, canApprove, onDecide, excluded, onToggleExcluded, relat
       <Compare vault={c.vault} mailchimp={c.mailchimp} proposed={c.proposed} />
       {related.length > 0 && (
         <div style={{ fontSize: 12, color: '#555', background: '#f5f5f5', borderRadius: 6, padding: '6px 10px', margin: '0 0 8px' }}>
-          <b>Also waiting for this contact (separate card):</b> {related.map(describe).join(' · ')}
+          <b>Still open for this contact (separate card):</b> {related.map((r) => `${describe(r)} (${r.status})`).join(' · ')}
         </div>
       )}
       {pending && canApprove && (
@@ -414,7 +414,8 @@ export default function ContactSync() {
     for (const r of rows) { const k = `${r.email}|${r.audience ?? ''}`; (m.get(k) ?? m.set(k, []).get(k)).push(r); }
     return m;
   }, [rows]);
-  const relatedTo = (c) => (byContact.get(`${c.email}|${c.audience ?? ''}`) ?? []).filter((r) => r.id !== c.id);
+  const DONE = new Set(['Applied', 'Rejected', 'Superseded']);
+  const relatedTo = (c) => (byContact.get(`${c.email}|${c.audience ?? ''}`) ?? []).filter((r) => r.id !== c.id && !DONE.has(r.status));
 
   if (!token) return <SignIn call={call} onSignedIn={signIn} />;
 
