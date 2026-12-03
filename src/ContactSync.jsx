@@ -366,6 +366,8 @@ export default function ContactSync() {
   const [me, setMe] = useState(null);
   const [rows, setRows] = useState([]);
   const [excluded, setExcluded] = useState(() => new Set());
+  const [openGroups, setOpenGroups] = useState(() => new Set());
+  const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -403,11 +405,21 @@ export default function ContactSync() {
 
   const toggleExcluded = (id) => setExcluded((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  const q = search.trim().toLowerCase();
   const grouped = useMemo(() => {
     const g = {};
-    for (const r of rows) (g[r.type] ??= []).push(r);
+    for (const r of rows) {
+      if (q) {
+        const v = Array.isArray(r.vault) ? r.vault[0] ?? {} : r.vault ?? {};
+        const hay = [r.email, v.firstName, v.lastName, v.company, r.mailchimp?.firstName, r.mailchimp?.lastName, r.mailchimp?.company].join(' ').toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      (g[r.type] ??= []).push(r);
+    }
     return Object.entries(g);
-  }, [rows]);
+  }, [rows, q]);
+  const isOpen = (type) => Boolean(q) || openGroups.has(type);
+  const toggleGroup = (type) => setOpenGroups((cur) => { const n = new Set(cur); n.has(type) ? n.delete(type) : n.add(type); return n; });
 
   const byContact = useMemo(() => {
     const m = new Map();
@@ -439,14 +451,30 @@ export default function ContactSync() {
       {notice && <div role="status" style={{ background: '#e6f6ea', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 13 }}>{notice}</div>}
       {loading && <p style={{ color: '#666' }}>Loading…</p>}
       {!loading && rows.length === 0 && <p style={{ color: '#666' }}>Nothing here.</p>}
+      {rows.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 8px' }}>
+          <input type="search" placeholder="Find a contact: email, name or company" value={search} onChange={(e) => setSearch(e.target.value)}
+            style={{ flex: 1, minWidth: 240, padding: '6px 10px', border: '1px solid #ccc', borderRadius: 6 }} />
+          <button style={s.btn(false)} onClick={() => setOpenGroups(new Set(grouped.map(([t]) => t)))}>Expand all</button>
+          <button style={s.btn(false)} onClick={() => setOpenGroups(new Set())}>Collapse all</button>
+        </div>
+      )}
+      {!loading && rows.length > 0 && grouped.length === 0 && <p style={{ color: '#666' }}>No matches for “{search}”.</p>}
       {grouped.map(([type, list]) => (
-        <section key={type}>
-          <h2 style={{ fontSize: 15, margin: '20px 0 8px' }}>{TYPE_LABELS[type] ?? type} ({list.length})</h2>
+        <section key={type} style={{ borderTop: '1px solid #e6e6e6' }}>
+          <button onClick={() => toggleGroup(type)} aria-expanded={isOpen(type)}
+            style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: '12px 2px', cursor: 'pointer', fontSize: 15, fontWeight: 700, textAlign: 'left' }}>
+            <span style={{ display: 'inline-block', width: 14, transform: isOpen(type) ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>▸</span>
+            {TYPE_LABELS[type] ?? type}
+            <span style={{ fontWeight: 400, color: '#666' }}>({list.length})</span>
+          </button>
+          {isOpen(type) && <>
           {me?.canApprove && <BulkBar list={list} excluded={excluded} onBulk={onBulk} />}
           {list.map((c) => (
             <ChangeCard key={c.id} c={c} canApprove={me?.canApprove} onDecide={onDecide}
               excluded={excluded.has(c.id)} onToggleExcluded={() => toggleExcluded(c.id)} related={relatedTo(c)} />
           ))}
+          </>}
         </section>
       ))}
     </div>
