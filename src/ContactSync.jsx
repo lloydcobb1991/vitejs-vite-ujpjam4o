@@ -101,9 +101,19 @@ function SignIn({ call, onSignedIn }) {
   );
 }
 
-function Compare({ vault, mailchimp }) {
+// Which rows this change actually touches, so the card highlights the change itself
+// rather than every difference (Mailchimp-only tags are never touched by the sync).
+function touchedRows(proposed) {
+  if (!proposed || typeof proposed !== 'object') return null;
+  const keys = new Set(Object.keys(proposed.fields ?? {}));
+  if (proposed.tags?.length || proposed.managedTags?.length) keys.add('tags');
+  return keys.size ? keys : null;
+}
+
+function Compare({ vault, mailchimp, proposed }) {
   const v = Array.isArray(vault) ? vault[0] ?? {} : vault ?? {};
   const m = mailchimp ?? {};
+  const touched = touchedRows(proposed);
   return (
     <div style={s.grid}>
       <b /> <b>Vault</b> <b>Mailchimp</b>
@@ -112,7 +122,7 @@ function Compare({ vault, mailchimp }) {
         const b = show(m[k]);
         // Vault "active" and Mailchimp "subscribed" mean the same thing: don't flag it.
         const same = a === b || (k === 'status' && a === 'active' && b === 'subscribed');
-        const differs = a && b && !same;
+        const differs = touched ? touched.has(k) : Boolean(a || b) && !same;
         return [
           <span key={k + 'l'} style={{ color: '#666' }}>{label}</span>,
           <span key={k + 'v'} style={differs ? s.diff : null}>{a || '—'}</span>,
@@ -145,7 +155,7 @@ function ChangeCard({ c, canApprove, onDecide, excluded, onToggleExcluded }) {
         <b>{c.email}</b>{c.audience && <span style={{ color: '#666' }}>· {AUDIENCES[c.audience] ?? c.audience}</span>}
       </div>
       <div style={{ fontSize: 13, color: '#444', marginTop: 4 }}>{c.reason}</div>
-      <Compare vault={c.vault} mailchimp={c.mailchimp} />
+      <Compare vault={c.vault} mailchimp={c.mailchimp} proposed={c.proposed} />
       {pending && canApprove && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <select value={option} onChange={(e) => setOption(e.target.value)} disabled={busy}>
