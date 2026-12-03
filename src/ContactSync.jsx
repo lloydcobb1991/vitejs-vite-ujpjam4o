@@ -133,7 +133,15 @@ function Compare({ vault, mailchimp, proposed }) {
   );
 }
 
-function ChangeCard({ c, canApprove, onDecide, excluded, onToggleExcluded }) {
+// One line per other change waiting for the same contact in the same audience, e.g. "Tag to add: Swingers APL 26/27".
+function describe(r) {
+  const p = r.proposed ?? {};
+  if (p.tags?.length) return `${TYPE_LABELS[r.type] ?? r.type}: ${p.tags.join(', ')}`;
+  if (p.fields && Object.keys(p.fields).length) return `${TYPE_LABELS[r.type] ?? r.type}: ${Object.entries(p.fields).map(([k, v]) => `${k} → ${v}`).join(', ')}`;
+  return TYPE_LABELS[r.type] ?? r.type;
+}
+
+function ChangeCard({ c, canApprove, onDecide, excluded, onToggleExcluded, related = [] }) {
   const [option, setOption] = useState(c.options[0] ?? '');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -156,6 +164,11 @@ function ChangeCard({ c, canApprove, onDecide, excluded, onToggleExcluded }) {
       </div>
       <div style={{ fontSize: 13, color: '#444', marginTop: 4 }}>{c.reason}</div>
       <Compare vault={c.vault} mailchimp={c.mailchimp} proposed={c.proposed} />
+      {related.length > 0 && (
+        <div style={{ fontSize: 12, color: '#555', background: '#f5f5f5', borderRadius: 6, padding: '6px 10px', margin: '0 0 8px' }}>
+          <b>Also waiting for this contact (separate card):</b> {related.map(describe).join(' · ')}
+        </div>
+      )}
       {pending && canApprove && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <select value={option} onChange={(e) => setOption(e.target.value)} disabled={busy}>
@@ -396,6 +409,13 @@ export default function ContactSync() {
     return Object.entries(g);
   }, [rows]);
 
+  const byContact = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) { const k = `${r.email}|${r.audience ?? ''}`; (m.get(k) ?? m.set(k, []).get(k)).push(r); }
+    return m;
+  }, [rows]);
+  const relatedTo = (c) => (byContact.get(`${c.email}|${c.audience ?? ''}`) ?? []).filter((r) => r.id !== c.id);
+
   if (!token) return <SignIn call={call} onSignedIn={signIn} />;
 
   return (
@@ -424,7 +444,7 @@ export default function ContactSync() {
           {me?.canApprove && <BulkBar list={list} excluded={excluded} onBulk={onBulk} />}
           {list.map((c) => (
             <ChangeCard key={c.id} c={c} canApprove={me?.canApprove} onDecide={onDecide}
-              excluded={excluded.has(c.id)} onToggleExcluded={() => toggleExcluded(c.id)} />
+              excluded={excluded.has(c.id)} onToggleExcluded={() => toggleExcluded(c.id)} related={relatedTo(c)} />
           ))}
         </section>
       ))}
