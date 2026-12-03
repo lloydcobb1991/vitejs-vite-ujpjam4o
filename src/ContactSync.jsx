@@ -89,8 +89,8 @@ function SignIn({ call, onSignedIn }) {
   };
   return (
     <div style={s.page}>
-      <h1 style={{ fontSize: 22, margin: 0 }}>Contact Sync</h1>
-      <p style={{ color: '#555', marginTop: 4 }}>Sign in with your ICS email and the Contact Sync password Lloyd gave you.</p>
+      <h1 style={{ fontSize: 22, margin: 0 }}>The Kitchen Sync</h1>
+      <p style={{ color: '#555', marginTop: 4 }}>Sign in with your ICS email and the Kitchen Sync password Lloyd gave you.</p>
       <form onSubmit={submit} style={{ ...s.card, maxWidth: 360, display: 'grid', gap: 10 }}>
         <label style={{ fontSize: 13 }}>Email<input style={s.input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         <label style={{ fontSize: 13 }}>Password<input style={s.input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
