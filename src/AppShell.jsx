@@ -59,7 +59,7 @@ const TOOLS = [
 },
   {
     id: 'contact-sync',
-    name: 'Contact Sync',
+    name: 'The Kitchen Sync',
     description: 'Approve contact changes from the Contact Vault to Mailchimp.',
     docsUrl: null,
     component: ContactSync,
